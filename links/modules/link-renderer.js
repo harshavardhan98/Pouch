@@ -14,7 +14,7 @@ const LinkRenderer = {
     const tagsHTML = this._renderTags(link.tags);
 
     return `
-      <div class="link-card" data-id="${link.id}">
+      <div class="link-card${link.archived ? " archived" : ""}" data-id="${link.id}">
         <div class="link-card-header">
           <div class="link-info">
             <a href="${Utils.escapeHtml(link.url)}" target="_blank" rel="noopener" class="link-title">
@@ -24,6 +24,7 @@ const LinkRenderer = {
             <p class="link-date">${date}</p>
           </div>
           <div class="link-actions">
+            <button class="btn btn-ghost archive-btn" data-id="${link.id}" title="${link.archived ? "Mark as unread" : "Mark as read"}">${link.archived ? "&#x21BA;" : "&#x2713;"}</button>
             <button class="btn btn-danger delete-btn" data-id="${link.id}" title="Delete">&#x2715;</button>
           </div>
         </div>
@@ -64,7 +65,7 @@ const LinkRenderer = {
     return `
       <div class="empty-state">
         <p>No saved links yet.</p>
-        <p class="hint">Click the Pouch icon in the toolbar to save your first link.</p>
+        <p class="hint">Click the Pouch icon in the toolbar, or press Alt+Shift+S, to save your first link.</p>
       </div>
     `;
   },
@@ -75,6 +76,21 @@ const LinkRenderer = {
    */
   renderNoResults() {
     return '<p class="no-results">No links match your search.</p>';
+  },
+
+  /**
+   * Message shown when the current read-state view has nothing in it
+   * @param {string} view - 'unread' | 'archived' | 'all'
+   * @returns {string} HTML string
+   */
+  renderEmptyView(view) {
+    if (view === "unread") {
+      return '<p class="no-results">You\'re all caught up. Nothing unread.</p>';
+    }
+    if (view === "archived") {
+      return '<p class="no-results">Nothing marked as read yet.</p>';
+    }
+    return this.renderNoResults();
   },
 
   /**

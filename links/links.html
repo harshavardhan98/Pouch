@@ -39,6 +39,11 @@
         <div class="search-bar">
           <input type="text" id="search-input" placeholder="Search links by title, URL, or tag..." />
         </div>
+        <nav id="view-tabs" class="view-tabs" aria-label="Filter by read state">
+          <button class="view-tab active" data-view="unread">Unread <span class="view-count" data-count="unread"></span></button>
+          <button class="view-tab" data-view="archived">Read <span class="view-count" data-count="archived"></span></button>
+          <button class="view-tab" data-view="all">All <span class="view-count" data-count="all"></span></button>
+        </nav>
         <div id="active-tags" class="active-tags"></div>
       </header>
 
@@ -46,7 +51,7 @@
         <div id="links-container" class="links-container"></div>
         <div id="empty-state" class="empty-state hidden">
           <p>No saved links yet.</p>
-          <p class="hint">Click the Pouch icon in the toolbar to save your first link.</p>
+          <p class="hint">Click the Pouch icon in the toolbar, or press Alt+Shift+S, to save your first link.</p>
         </div>
       </main>
     </div>

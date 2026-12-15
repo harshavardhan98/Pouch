@@ -2,6 +2,8 @@
  * @jest-environment jsdom
  */
 
+const { installFakeBackground } = require("./helpers/fake-background.js");
+
 describe("Links Page", () => {
   let mockLinks;
   let originalCreateElement;
@@ -568,6 +570,11 @@ describe("Links Page", () => {
   });
 
   describe("Import", () => {
+    // Imports are merged by the background script, so run the real one.
+    beforeEach(() => {
+      installFakeBackground(mockLinks, { latencyMs: 0 });
+    });
+
     function createMockFile(content, name = "import.json") {
       const blob = new Blob([content], { type: "application/json" });
       blob.name = name;
@@ -680,6 +687,11 @@ describe("Links Page", () => {
   });
 
   describe("Pocket CSV Import", () => {
+    // Imports are merged by the background script, so run the real one.
+    beforeEach(() => {
+      installFakeBackground(mockLinks, { latencyMs: 0 });
+    });
+
     function createMockCSVFile(content) {
       const blob = new Blob([content], { type: "text/csv" });
       blob.name = "pocket-export.csv";

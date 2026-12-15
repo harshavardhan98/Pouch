@@ -1,19 +1,30 @@
 {
   "manifest_version": 3,
-  "name": "Pouch",
-  "version": "1.0.0",
-  "description": "A simple link saver. Save links and tag them for later.",
+  "name": "Pouch – Pocket Alternative: Save Links & Read Later",
+  "short_name": "Pouch",
+  "version": "1.1.0",
+  "description": "Save links in one click, tag them and read later. Imports from Pocket. 100% local, no account, no tracking.",
   "permissions": [
     "activeTab",
     "storage",
     "contextMenus"
   ],
   "action": {
+    "default_title": "Save to Pouch (Alt+Shift+S)",
     "default_popup": "popup/popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
+    }
+  },
+  "commands": {
+    "save-page": {
+      "suggested_key": {
+        "default": "Alt+Shift+S",
+        "mac": "Alt+Shift+S"
+      },
+      "description": "Save the current page to Pouch"
     }
   },
   "icons": {
