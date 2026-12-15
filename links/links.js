@@ -22,6 +22,7 @@
     sidebarContent: document.getElementById("sidebar-content"),
     sidebarToggle: document.getElementById("sidebar-toggle"),
     toastContainer: document.getElementById("toast-container"),
+    viewTabs: document.getElementById("view-tabs"),
   };
 
   // ==========================================================================
@@ -30,6 +31,8 @@
 
   let allLinks = [];
   let filterTags = [];
+  let currentView = "unread"; // 'unread' | 'archived' | 'all'
+  const pendingDeleteIds = new Set(); // deleted in the UI, waiting out the undo window
 
   // ==========================================================================
   // Initialization
@@ -85,6 +88,11 @@
     // Pocket CSV Import
     elements.pocketImportInput.addEventListener("change", handlePocketImport);
 
+    // Unread / Read / All tabs
+    if (elements.viewTabs) {
+      elements.viewTabs.addEventListener("click", handleViewTabClick);
+    }
+
     // Re-sync when storage changes
     chrome.storage.onChanged.addListener(handleStorageChange);
   }
@@ -98,6 +106,7 @@
 
     renderActiveTags();
     renderSidebar();
+    renderViewTabs();
 
     if (allLinks.length === 0) {
       elements.linksContainer.innerHTML = "";
@@ -108,7 +117,11 @@
     elements.emptyState.classList.add("hidden");
 
     if (filtered.length === 0) {
-      elements.linksContainer.innerHTML = LinkRenderer.renderNoResults();
+      const isSearching =
+        elements.searchInput.value.trim() !== "" || filterTags.length > 0;
+      elements.linksContainer.innerHTML = isSearching
+        ? LinkRenderer.renderNoResults()
+        : LinkRenderer.renderEmptyView(currentView);
       return;
     }
 
@@ -120,16 +133,40 @@
   }
 
   function renderSidebar() {
-    TagSidebar.render(allLinks, filterTags);
+    TagSidebar.render(getLinksInView(), filterTags);
+  }
+
+  function renderViewTabs() {
+    if (!elements.viewTabs) return;
+
+    const unread = allLinks.filter((l) => !l.archived).length;
+    const counts = {
+      unread,
+      archived: allLinks.length - unread,
+      all: allLinks.length,
+    };
+
+    elements.viewTabs.querySelectorAll(".view-tab").forEach((tab) => {
+      tab.classList.toggle("active", tab.dataset.view === currentView);
+    });
+    elements.viewTabs.querySelectorAll(".view-count").forEach((el) => {
+      el.textContent = counts[el.dataset.count];
+    });
   }
 
   // ==========================================================================
   // Filtering
   // ==========================================================================
 
+  function getLinksInView() {
+    if (currentView === "unread") return allLinks.filter((l) => !l.archived);
+    if (currentView === "archived") return allLinks.filter((l) => l.archived);
+    return allLinks;
+  }
+
   function getFilteredLinks() {
     const query = elements.searchInput.value.trim().toLowerCase();
-    let filtered = allLinks;
+    let filtered = getLinksInView();
 
     if (query) {
       filtered = filtered.filter(
@@ -179,7 +216,19 @@
 
     if (e.target.classList.contains("delete-btn")) {
       deleteLink(e.target.dataset.id);
+      return;
     }
+
+    if (e.target.classList.contains("archive-btn")) {
+      toggleArchived(e.target.dataset.id);
+    }
+  }
+
+  function handleViewTabClick(e) {
+    const tab = e.target.closest(".view-tab");
+    if (!tab || tab.dataset.view === currentView) return;
+    currentView = tab.dataset.view;
+    render();
   }
 
   function handleActiveTagsClick(e) {
@@ -209,7 +258,10 @@
 
   function handleStorageChange(changes) {
     if (changes.links) {
-      allLinks = changes.links.newValue || [];
+      // Keep links hidden while their delete is still undoable
+      allLinks = (changes.links.newValue || []).filter(
+        (l) => !pendingDeleteIds.has(l.id)
+      );
       render();
     }
   }
@@ -225,6 +277,7 @@
 
     const deletedLink = allLinks[linkIndex];
     allLinks.splice(linkIndex, 1);
+    pendingDeleteIds.add(id);
     render();
 
     // Show undo toast
@@ -232,14 +285,41 @@
       message: "Link deleted",
       onUndo: () => {
         // Restore the link at its original position
+        pendingDeleteIds.delete(id);
         allLinks.splice(linkIndex, 0, deletedLink);
         render();
       },
       onExpire: async () => {
         // Actually delete from storage
         await chrome.runtime.sendMessage({ action: "deleteLink", id });
+        pendingDeleteIds.delete(id);
       },
       duration: 5000,
+    });
+  }
+
+  async function setArchived(id, archived) {
+    const link = allLinks.find((l) => l.id === id);
+    if (!link) return;
+
+    link.archived = archived;
+    link.archivedAt = archived ? new Date().toISOString() : null;
+    render();
+
+    await chrome.runtime.sendMessage({ action: "setArchived", id, archived });
+  }
+
+  async function toggleArchived(id) {
+    const link = allLinks.find((l) => l.id === id);
+    if (!link) return;
+
+    const archived = !link.archived;
+    await setArchived(id, archived);
+
+    Toast.showUndo({
+      message: archived ? "Marked as read" : "Moved back to unread",
+      onUndo: () => setArchived(id, !archived),
+      duration: 4000,
     });
   }
 
@@ -335,6 +415,8 @@
         url: item.url,
         title: item.title || item.url,
         tags: Array.isArray(item.tags) ? item.tags : [],
+        archived: Boolean(item.archived),
+        ...(item.archivedAt ? { archivedAt: item.archivedAt } : {}),
         savedAt: item.savedAt || new Date().toISOString(),
       });
 

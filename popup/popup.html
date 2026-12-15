@@ -41,16 +41,26 @@
     </div>
 
     <div class="tags-section">
-      <label for="tag-input">Tags</label>
+      <label for="tag-input">Tags <span class="optional">(optional)</span></label>
       <div class="tag-input-row">
         <input type="text" id="tag-input" placeholder="Add a tag and press Enter" />
       </div>
       <div id="tag-list" class="tag-list"></div>
     </div>
 
+    <div id="rate-prompt" class="rate-prompt hidden">
+      <span>Enjoying Pouch? A quick rating helps others find it.</span>
+      <a id="rate-link" href="#">Rate it</a>
+      <button id="rate-dismiss" class="rate-dismiss" title="Dismiss">&times;</button>
+    </div>
+
     <div class="actions">
       <button id="save-btn" class="btn btn-primary">Save Link</button>
-      <a id="view-all" href="#" class="view-all">View all saved links</a>
+      <div class="secondary-actions">
+        <a id="archive-toggle" href="#" class="view-all hidden">Mark as read</a>
+        <a id="view-all" href="#" class="view-all">View all saved links</a>
+      </div>
+      <p class="shortcut-hint">Tip: press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> to save without opening this popup.</p>
     </div>
   </div>
 

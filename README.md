@@ -2,7 +2,7 @@
 
 <p>
   <img src="icons/icon-cropped.svg" alt="Pouch Logo" width="48" align="left" style="margin-right: 12px;">
-  <strong>A simple, privacy-focused Chrome extension for saving and organizing links.</strong><br>
+  <strong>A simple, privacy-focused Pocket alternative for saving links and reading them later.</strong><br>
   Like a kangaroo's pouch, it keeps your important links safe and close at hand.
 </p>
 <br clear="left">
@@ -11,12 +11,15 @@
 
 ## Features
 
-- **Save Links Instantly** - Click the Pouch icon in your toolbar to save the current page
+- **One-Click Save** - Click the Pouch icon and the current page is saved; tags are optional
+- **Keyboard Shortcut** - Press `Alt+Shift+S` to save without opening the popup (change it at `chrome://extensions/shortcuts`)
+- **Right-Click Save** - Save the current page or any link from the context menu; the toolbar icon flashes ✓ to confirm
+- **Read Later** - Unread / Read / All views; mark links as read from the popup or the list (with undo)
 - **Tag Organization** - Add tags to categorize your links for easy filtering
 - **Smart Search** - Search across titles, URLs, and tags
 - **Tag Sidebar** - Filter links by tags with a collapsible sidebar showing tag counts
 - **Import/Export** - Export your links as JSON and import them back anytime
-- **Pocket Import** - Migrate from Pocket using CSV export
+- **Pocket Import** - Migrate from Pocket using its CSV export; items you'd archived in Pocket come in as read
 - **Undo Delete** - Accidentally deleted a link? Undo within 5 seconds
 - **100% Local** - All data stays in your browser. No accounts, no servers, no tracking
 
@@ -50,11 +53,9 @@ npm test
 
 Potential features for future releases:
 - **Browser Sync** - Sync links across devices using Chrome's built-in sync storage
-- **Keyboard Shortcuts** - Quick save with customizable hotkeys
 - **Rich Previews** - Auto-fetch page descriptions and favicons
 - **Collections** - Group links into named collections beyond tags
 - **Dark Mode** - System-aware dark theme support
-- **Archive Mode** - Mark links as read/archived
 - **Firefox Support** - Port to Firefox using WebExtensions API
 
 ## License

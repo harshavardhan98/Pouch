@@ -628,3 +628,73 @@ header h1 {
     width: 100%;
   }
 }
+
+/* ==========================================================================
+   v1.1: Unread / Read / All tabs and read state
+   ========================================================================== */
+
+.view-tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: 12px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.view-tab {
+  padding: 8px 12px;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #6b7280;
+  cursor: pointer;
+}
+
+.view-tab:hover {
+  color: #111;
+}
+
+.view-tab.active {
+  color: #2563eb;
+  border-bottom-color: #2563eb;
+}
+
+.view-count {
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #f3f4f6;
+  font-size: 11px;
+  font-weight: 500;
+  color: #6b7280;
+}
+
+.view-tab.active .view-count {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.link-actions {
+  display: flex;
+  gap: 2px;
+}
+
+.btn-ghost {
+  background: none;
+  color: #16a34a;
+  border: 1px solid transparent;
+}
+
+.btn-ghost:hover {
+  background: #f0fdf4;
+}
+
+.link-card.archived .link-title {
+  color: #6b7280;
+}
+
+.link-card.archived .archive-btn {
+  color: #6b7280;
+}

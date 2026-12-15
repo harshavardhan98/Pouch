@@ -9,7 +9,7 @@ const CSVParser = {
    * Tags are pipe-separated (tag1|tag2|tag3)
    *
    * @param {string} csvText - Raw CSV text
-   * @returns {Array<{title: string, url: string, savedAt: string, tags: string[]}>}
+   * @returns {Array<{title: string, url: string, savedAt: string, tags: string[], archived: boolean}>}
    */
   parsePocketCSV(csvText) {
     const lines = this._splitLines(csvText);
@@ -75,7 +75,7 @@ const CSVParser = {
     fields.push(field);
 
     // Pocket CSV: title, url, time_added, tags, status
-    const [title, url, timeAdded, tags] = fields;
+    const [title, url, timeAdded, tags, status] = fields;
 
     return {
       title: title || url,
@@ -89,6 +89,8 @@ const CSVParser = {
             .map((t) => t.trim().toLowerCase())
             .filter(Boolean)
         : [],
+      // Pocket marks read items as "archive"
+      archived: (status || "").trim().toLowerCase() === "archive",
     };
   },
 };

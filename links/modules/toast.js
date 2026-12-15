@@ -28,8 +28,14 @@ const Toast = {
   showUndo(options) {
     const { message, onUndo, onExpire, duration = 5000 } = options;
 
-    // Clear any existing toast
-    this._clearActiveToast();
+    // Finish any toast that is still showing first, so its pending action
+    // (e.g. a delete waiting for its undo window) is not silently dropped.
+    if (this.activeToast) {
+      const previous = this.activeToast;
+      this.activeToast = null;
+      if (previous.onExpire) previous.onExpire();
+    }
+    this._clearActiveToast({ immediate: true });
 
     // Store callbacks
     this.activeToast = {
@@ -108,18 +114,19 @@ const Toast = {
    * Clear the active toast
    * @private
    */
-  _clearActiveToast() {
+  _clearActiveToast({ immediate = false } = {}) {
     if (this.timeoutId) {
       clearTimeout(this.timeoutId);
       this.timeoutId = null;
     }
 
     const toast = this.container.querySelector(".toast");
-    if (toast) {
+    if (toast && !immediate) {
       toast.classList.remove("visible");
-      // Remove after animation
+      // Remove after animation, but only this toast: a newer one may have
+      // been rendered in the meantime.
       setTimeout(() => {
-        this.container.innerHTML = "";
+        toast.remove();
       }, 200);
     } else {
       this.container.innerHTML = "";
