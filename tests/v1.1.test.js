@@ -5,6 +5,8 @@
  * background helpers and toast sequencing.
  */
 
+const { installFakeBackground } = require("./helpers/fake-background.js");
+
 describe("v1.1 features", () => {
   let mockLinks;
 
@@ -171,6 +173,122 @@ describe("v1.1 features", () => {
       onChanged({ links: { newValue: mockLinks } });
 
       expect(renderedIds()).toEqual(["c"]);
+    });
+
+    test("rapid delete, delete, archive from the page all reach storage", async () => {
+      const { store } = installFakeBackground(mockLinks);
+      setUpLinksDom();
+      loadLinksPage();
+      await new Promise((r) => setTimeout(r, 20));
+
+      // Each click replaces the previous toast, which fires its pending action.
+      document.querySelector('.delete-btn[data-id="a"]').click();
+      document.querySelector('[data-view="all"]').click();
+      document.querySelector('.delete-btn[data-id="b"]').click();
+      document.querySelector('.archive-btn[data-id="c"]').click();
+      await new Promise((r) => setTimeout(r, 100));
+
+      expect(store.links.map((l) => l.id)).toEqual(["c"]);
+      expect(store.links[0].archived).toBe(true);
+    });
+  });
+
+  describe("Background write queue", () => {
+    const send = (message) => chrome.runtime.sendMessage(message);
+
+    test("concurrent saves are all kept", async () => {
+      const { store } = installFakeBackground([]);
+      const results = await Promise.all(
+        [1, 2, 3, 4, 5].map((n) =>
+          send({ action: "saveLink", data: { url: `https://s${n}.com`, title: `S${n}`, tags: [] } })
+        )
+      );
+      expect(results.every((r) => r.success)).toBe(true);
+      expect(store.links).toHaveLength(5);
+    });
+
+    test("saving the same URL twice at once stores it once", async () => {
+      const { store } = installFakeBackground([]);
+      const data = { url: "https://dup.com", title: "Dup", tags: [] };
+      const [first, second] = await Promise.all([
+        send({ action: "saveLink", data }),
+        send({ action: "saveLink", data }),
+      ]);
+      expect(first.success).toBe(true);
+      expect(second.reason).toBe("duplicate");
+      expect(store.links).toHaveLength(1);
+    });
+
+    test("concurrent deletes both apply", async () => {
+      const { store } = installFakeBackground(mockLinks);
+      await Promise.all([
+        send({ action: "deleteLink", id: "a" }),
+        send({ action: "deleteLink", id: "c" }),
+      ]);
+      expect(store.links.map((l) => l.id)).toEqual(["b"]);
+    });
+
+    test("a delete, a tag update and a save overlapping all apply", async () => {
+      const { store } = installFakeBackground(mockLinks);
+      await Promise.all([
+        send({ action: "deleteLink", id: "a" }),
+        send({ action: "updateLink", id: "b", data: { tags: ["new"] } }),
+        send({ action: "setArchived", id: "c", archived: true }),
+        send({ action: "saveLink", data: { url: "https://d.com", title: "D", tags: [] } }),
+      ]);
+      const byId = Object.fromEntries(store.links.map((l) => [l.id, l]));
+      expect(byId.a).toBeUndefined();
+      expect(byId.b.tags).toEqual(["new"]);
+      expect(byId.c.archived).toBe(true);
+      expect(store.links.some((l) => l.url === "https://d.com")).toBe(true);
+    });
+
+    test("an import overlapping a save keeps both", async () => {
+      const { store } = installFakeBackground(mockLinks);
+      const [, imported] = await Promise.all([
+        send({ action: "saveLink", data: { url: "https://saved.com", title: "Saved", tags: [] } }),
+        send({ action: "importLinks", items: [{ url: "https://imported.com", title: "Imported" }] }),
+      ]);
+      expect(imported.added).toBe(1);
+      const urls = store.links.map((l) => l.url);
+      expect(urls).toEqual(expect.arrayContaining(["https://saved.com", "https://imported.com"]));
+      expect(store.links).toHaveLength(5);
+    });
+
+    test("one failing write does not block later ones", async () => {
+      const { store } = installFakeBackground(mockLinks);
+      chrome.storage.local.set.mockImplementationOnce(() => Promise.reject(new Error("quota")));
+      const failed = await send({ action: "deleteLink", id: "a" });
+      expect(failed.success).toBe(false);
+      await send({ action: "deleteLink", id: "b" });
+      expect(store.links.map((l) => l.id)).toEqual(["a", "c"]);
+    });
+  });
+
+  describe("Context menu", () => {
+    const click = (listeners, info) =>
+      listeners.contextMenu({ menuItemId: "save-to-pouch", ...info }, { id: 7, title: "Tab title" });
+
+    test.each(["javascript:alert(1)", "chrome://settings", "data:text/html,hi"])(
+      "refuses to save %s",
+      async (linkUrl) => {
+        const { store, listeners } = installFakeBackground([]);
+        await click(listeners, { linkUrl, pageUrl: "https://page.com" });
+        expect(store.links).toEqual([]);
+        expect(chrome.action.setBadgeText).toHaveBeenCalledWith({ tabId: 7, text: "!" });
+      }
+    );
+
+    test("saves an ordinary link with its link text as the title", async () => {
+      const { store, listeners } = installFakeBackground([]);
+      await click(listeners, {
+        linkUrl: "https://example.com/a-post",
+        linkText: "A great post",
+        pageUrl: "https://page.com",
+      });
+      expect(store.links).toHaveLength(1);
+      expect(store.links[0]).toMatchObject({ url: "https://example.com/a-post", title: "A great post" });
+      expect(chrome.action.setBadgeText).toHaveBeenCalledWith({ tabId: 7, text: "✓" });
     });
   });
 

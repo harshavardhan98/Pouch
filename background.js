@@ -11,6 +11,11 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId !== "save-to-pouch") return;
 
   const url = info.linkUrl || info.pageUrl;
+  if (!isSaveableUrl(url)) {
+    flashBadge(tab && tab.id, { success: false, reason: "unsupported" });
+    return;
+  }
+
   const title = info.linkUrl
     ? (info.linkText || info.selectionText || "").trim() || titleFromUrl(info.linkUrl)
     : tab && tab.title;
@@ -85,75 +90,143 @@ function flashBadge(tabId, result) {
   }, 2000);
 }
 
-async function saveLink({ url, title, tags }) {
-  const { links = [] } = await chrome.storage.local.get("links");
+// ---------------------------------------------------------------------------
+// Storage
+//
+// Every change to the links array is a read-modify-write of one storage key.
+// Saves can come from the popup, the keyboard shortcut, the context menu and
+// the links page at the same time, so all writes go through one queue and run
+// strictly one after another. Without it, two overlapping writes can both read
+// the same old array and the later one silently discards the earlier change.
+// ---------------------------------------------------------------------------
 
-  const exists = links.some((link) => link.url === url);
-  if (exists) return { success: false, reason: "duplicate" };
+let mutationQueue = Promise.resolve();
 
-  const link = {
-    id: crypto.randomUUID(),
-    url,
-    title: title || url,
-    tags: tags || [],
-    archived: false,
-    savedAt: new Date().toISOString(),
-  };
-
-  links.unshift(link);
-  await chrome.storage.local.set({ links });
-  return { success: true, link, total: links.length };
+/**
+ * Run `mutator(links)` with exclusive access to the stored links.
+ * The mutator returns { links, result }: `links` (if given) is written back,
+ * `result` is what the caller receives.
+ */
+function mutateLinks(mutator) {
+  const run = mutationQueue.then(async () => {
+    const { links = [] } = await chrome.storage.local.get("links");
+    const { links: next, result } = await mutator(links);
+    if (next) await chrome.storage.local.set({ links: next });
+    return result;
+  });
+  // Keep the queue alive even if one mutation fails.
+  mutationQueue = run.catch(() => {});
+  return run;
 }
 
-async function updateLink(id, data) {
-  const { links = [] } = await chrome.storage.local.get("links");
-  const index = links.findIndex((l) => l.id === id);
-  if (index === -1) return { success: false };
+function saveLink({ url, title, tags }) {
+  return mutateLinks((links) => {
+    if (links.some((link) => link.url === url)) {
+      return { result: { success: false, reason: "duplicate" } };
+    }
 
-  links[index] = { ...links[index], ...data };
-  await chrome.storage.local.set({ links });
-  return { success: true, link: links[index] };
+    const link = {
+      id: crypto.randomUUID(),
+      url,
+      title: title || url,
+      tags: tags || [],
+      archived: false,
+      savedAt: new Date().toISOString(),
+    };
+    const next = [link, ...links];
+    return { links: next, result: { success: true, link, total: next.length } };
+  });
+}
+
+function updateLink(id, data) {
+  return mutateLinks((links) => {
+    const index = links.findIndex((l) => l.id === id);
+    if (index === -1) return { result: { success: false } };
+
+    const next = links.slice();
+    next[index] = { ...links[index], ...data };
+    return { links: next, result: { success: true, link: next[index] } };
+  });
+}
+
+function deleteLink(id) {
+  return mutateLinks((links) => ({
+    links: links.filter((l) => l.id !== id),
+    result: { success: true },
+  }));
+}
+
+/** Merge imported items (JSON export or parsed Pocket CSV), skipping known URLs. */
+function importLinks(items) {
+  return mutateLinks((links) => {
+    const existingUrls = new Set(links.map((l) => l.url));
+    const next = links.slice();
+    let added = 0;
+
+    for (const item of Array.isArray(items) ? items : []) {
+      if (!item || !item.url || existingUrls.has(item.url)) continue;
+
+      next.unshift({
+        id: item.id || crypto.randomUUID(),
+        url: item.url,
+        title: item.title || item.url,
+        tags: Array.isArray(item.tags) ? item.tags : [],
+        archived: Boolean(item.archived),
+        ...(item.archivedAt ? { archivedAt: item.archivedAt } : {}),
+        savedAt: item.savedAt || new Date().toISOString(),
+      });
+      existingUrls.add(item.url);
+      added++;
+    }
+
+    return { links: added > 0 ? next : null, result: { success: true, added } };
+  });
+}
+
+function respond(promise, sendResponse) {
+  promise.then(sendResponse, (error) =>
+    sendResponse({ success: false, reason: "error", message: String(error) })
+  );
+  return true; // keep channel open for async response
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message.action === "saveLink") {
-    saveLink(message.data).then(sendResponse);
-    return true; // keep channel open for async response
-  }
+  switch (message.action) {
+    case "saveLink":
+      return respond(saveLink(message.data), sendResponse);
 
-  if (message.action === "getLinks") {
-    chrome.storage.local.get("links").then(({ links = [] }) => {
-      sendResponse(links);
-    });
-    return true;
-  }
+    case "getLinks":
+      return respond(
+        chrome.storage.local.get("links").then(({ links = [] }) => links),
+        sendResponse
+      );
 
-  if (message.action === "deleteLink") {
-    chrome.storage.local.get("links").then(({ links = [] }) => {
-      const filtered = links.filter((l) => l.id !== message.id);
-      chrome.storage.local.set({ links: filtered }).then(() => {
-        sendResponse({ success: true });
-      });
-    });
-    return true;
-  }
+    case "deleteLink":
+      return respond(deleteLink(message.id), sendResponse);
 
-  if (message.action === "updateLink") {
-    updateLink(message.id, message.data).then(sendResponse);
-    return true;
-  }
+    case "updateLink":
+      return respond(updateLink(message.id, message.data), sendResponse);
 
-  if (message.action === "setArchived") {
-    const archived = Boolean(message.archived);
-    updateLink(message.id, {
-      archived,
-      archivedAt: archived ? new Date().toISOString() : null,
-    }).then(sendResponse);
-    return true;
+    case "setArchived": {
+      const archived = Boolean(message.archived);
+      return respond(
+        updateLink(message.id, {
+          archived,
+          archivedAt: archived ? new Date().toISOString() : null,
+        }),
+        sendResponse
+      );
+    }
+
+    case "importLinks":
+      return respond(importLinks(message.items), sendResponse);
+
+    default:
+      return false;
   }
 });
 
 // Exported for unit tests (no-op in the extension's service worker)
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { titleFromUrl, isSaveableUrl, saveLink };
+  module.exports = { titleFromUrl, isSaveableUrl, saveLink, updateLink, deleteLink, importLinks };
 }

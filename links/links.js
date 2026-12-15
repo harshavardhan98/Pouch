@@ -290,9 +290,13 @@
         render();
       },
       onExpire: async () => {
-        // Actually delete from storage
-        await chrome.runtime.sendMessage({ action: "deleteLink", id });
-        pendingDeleteIds.delete(id);
+        // Actually delete from storage. The background queues all writes,
+        // so back-to-back deletes and archives apply in order.
+        try {
+          await chrome.runtime.sendMessage({ action: "deleteLink", id });
+        } finally {
+          pendingDeleteIds.delete(id);
+        }
       },
       duration: 5000,
     });
@@ -362,9 +366,7 @@
       return;
     }
 
-    const added = importLinks(imported);
-    await chrome.storage.local.set({ links: allLinks });
-    render();
+    const added = await importLinks(imported);
     alert(`Imported ${added} new link${added !== 1 ? "s" : ""}.`);
     elements.importInput.value = "";
   }
@@ -392,9 +394,7 @@
       return;
     }
 
-    const added = importLinks(parsed);
-    await chrome.storage.local.set({ links: allLinks });
-    render();
+    const added = await importLinks(parsed);
     alert(`Imported ${added} new link${added !== 1 ? "s" : ""} from Pocket.`);
     elements.pocketImportInput.value = "";
   }
@@ -403,28 +403,18 @@
   // Import Helper
   // ==========================================================================
 
-  function importLinks(items) {
-    const existingUrls = new Set(allLinks.map((l) => l.url));
-    let added = 0;
-
-    for (const item of items) {
-      if (!item.url || existingUrls.has(item.url)) continue;
-
-      allLinks.unshift({
-        id: item.id || crypto.randomUUID(),
-        url: item.url,
-        title: item.title || item.url,
-        tags: Array.isArray(item.tags) ? item.tags : [],
-        archived: Boolean(item.archived),
-        ...(item.archivedAt ? { archivedAt: item.archivedAt } : {}),
-        savedAt: item.savedAt || new Date().toISOString(),
-      });
-
-      existingUrls.add(item.url);
-      added++;
-    }
-
-    return added;
+  /**
+   * Hand the items to the background, which merges them inside its write
+   * queue (so an import can't clobber a save happening at the same moment).
+   * Returns the number of links added.
+   */
+  async function importLinks(items) {
+    const result = await chrome.runtime.sendMessage({ action: "importLinks", items });
+    allLinks = (await chrome.runtime.sendMessage({ action: "getLinks" })).filter(
+      (l) => !pendingDeleteIds.has(l.id)
+    );
+    render();
+    return (result && result.added) || 0;
   }
 
   // ==========================================================================
